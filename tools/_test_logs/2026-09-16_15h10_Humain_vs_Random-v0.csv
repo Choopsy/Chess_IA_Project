@@ -1,0 +1,5 @@
+ply;coup;camp;joueur;san;uci;secondes;noeuds;profondeur;evaluation;noeuds_par_seconde
+1;1;blancs;Humain;e4;e2e4;0.0002;;;;
+2;1;noirs;Random v0;h6;h7h6;0.0002;20;;;82947
+3;2;blancs;Humain;d4;d2d4;0.9366;;;;
+4;2;noirs;Random v0;a5;a7a5;0.0002;19;;;94875

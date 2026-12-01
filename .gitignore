@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.idea/
+.vscode/
+games/
+*.pgn
+shots/
+logs/
+
+# carnet de bord perso, hors dépôt
+README.video.md
+
+# l'executable Stockfish (etape 9) : un binaire de plusieurs dizaines de Mo,
+# a telecharger sur stockfishchess.org, pas a versionner
+stockfish/
+
+# Etape 10 : si lichess-bot est clone dans le projet, il reste hors depot --
+# son config.yml contient le jeton Lichess.
+lichess-bot/

@@ -1,0 +1,31 @@
+{
+  "nom": "Chess IA",
+  "description": "Une IA d'échecs construite étape par étape, chaque moteur battant le précédent, pour une série YouTube.",
+  "environnement": {
+    "type": "conda",
+    "nom": "chess",
+    "dans": "wsl"
+  },
+  "commandes": [
+    {
+      "nom": "Jouer",
+      "commande": "python play_gui.py"
+    },
+    {
+      "nom": "Démo automatique",
+      "commande": "python play_gui.py --white random --black random --think 0.4"
+    },
+    {
+      "nom": "Partie en console",
+      "commande": "python chess_project.py --delay 0 --seed 3"
+    },
+    {
+      "nom": "Suivre le tournoi",
+      "commande": "python tools/tournoi.py --suivre"
+    },
+    {
+      "nom": "Vérifications",
+      "commande": "python tools/smoke_test.py"
+    }
+  ]
+}

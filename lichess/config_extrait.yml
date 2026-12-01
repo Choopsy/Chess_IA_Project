@@ -1,0 +1,59 @@
+# Les reglages a reporter dans le config.yml de lichess-bot.
+#
+# Ce fichier ne contient PAS de jeton. Le jeton Lichess va uniquement dans le
+# config.yml du dossier lichess-bot (ligne `token:`), qui n'est pas dans ce
+# projet et ne doit jamais l'etre.
+#
+# Remplace la section `engine:` de lichess-bot par celle-ci, en adaptant `dir`
+# au chemin du projet sous WSL, et reporte les valeurs de `challenge:`.
+
+engine:
+  dir: "/mnt/c/Users/cheun/Projets/Chess_IA_Project/lichess/"
+  name: "moteur_uci.sh"          # le lanceur du projet (il choisit le bon Python)
+  working_dir: ""
+  protocol: "uci"
+  ponder: true                   # il reflechit pendant le temps adverse (+160 Elo en match)
+  silence_stderr: false
+  uci_options:
+    Moteur: "ttpendule2"         # n'importe quelle cle du registre : ttpendule, tt10k, qs3...
+  # Supprime les autres lignes de uci_options du fichier par defaut (Threads,
+  # Hash, SyzygyPath...) : notre moteur ne les connait pas.
+
+move_overhead: 300               # ms gardees pour le reseau, en plus de la marge du moteur
+
+challenge:
+  concurrency: 1                 # une partie a la fois : le PC reste au frais
+  accept_bot: true
+  only_bot: false
+  min_base: 60                   # pas de bullet sans increment : en Python, ca ne pardonne pas
+  max_base: 1800
+  min_increment: 1
+  max_increment: 20
+  bullet_requires_increment: true
+  variants:
+    - standard
+  time_controls:
+    - blitz
+    - rapid
+  modes:
+    - casual
+    - rated
+
+matchmaking:                     # il defie lui-meme d'autres bots quand il est inactif
+  allow_matchmaking: true
+  challenge_variant: "standard"
+  challenge_timeout: 2           # minutes d'inactivite avant de lancer un defi
+  challenge_initial_time:        # 3 ou 5 minutes...
+    - 180
+    - 300
+  challenge_increment:           # ... + 2 ou 3 secondes par coup
+    - 2
+    - 3
+  challenge_mode: "rated"        # parties classees : c'est le classement qu'on veut mesurer
+  challenge_filter: coarse       # ne pas redefier un bot qui a refuse
+  # Un compte BOT neuf demarre a 3000 (provisoire). Il faut l'opposer a des
+  # adversaires proches de son classement : battre des bots classes 1000 points
+  # plus bas ne rapporte rien (+0) et ne fait pas converger le classement.
+  opponent_rating_difference: 300
+
+quit_after_all_games_finish: true    # Ctrl+C attend la fin de la partie en cours
