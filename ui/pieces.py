@@ -39,13 +39,34 @@ def preload(*sizes: int) -> None:
             piece_surface(chess.Piece.from_symbol(symbol), size)
 
 
+#: Taille naturelle des pieces de python-chess (viewBox="0 0 45 45").
+_TAILLE_SVG = 45
+
+
 def _render(piece: chess.Piece, size: int) -> pygame.Surface:
     svg = chess.svg.piece(piece)
-    svg = svg.replace("<svg ", '<svg width="%d" height="%d" ' % (size, size), 1)
+    sized = svg.replace("<svg ", '<svg width="%d" height="%d" ' % (size, size), 1)
     try:
-        return pygame.image.load(io.BytesIO(svg.encode("utf-8")), "piece.svg").convert_alpha()
+        surface = _load_svg(sized)
+        # Selon la version de SDL_image (c'est le cas des roues pygame pour
+        # Windows), la viewBox est ignoree : l'image fait bien `size` pixels,
+        # mais la piece reste dessinee a 45 px dans le coin. On la redessine
+        # alors en l'agrandissant dans le SVG lui-meme, pour garder un trait net.
+        boite = surface.get_bounding_rect()
+        if size > _TAILLE_SVG + 5 and boite.right <= _TAILLE_SVG + 1 and boite.bottom <= _TAILLE_SVG + 1:
+            echelle = size / _TAILLE_SVG
+            debut = sized.index(">", sized.index("<svg")) + 1
+            fin = sized.rindex("</svg>")
+            agrandi = (sized[:debut] + '<g transform="scale(%.6f)">' % echelle
+                       + sized[debut:fin] + "</g>" + sized[fin:])
+            surface = _load_svg(agrandi)
+        return surface
     except Exception:
         return _fallback(piece, size)
+
+
+def _load_svg(svg: str) -> pygame.Surface:
+    return pygame.image.load(io.BytesIO(svg.encode("utf-8")), "piece.svg").convert_alpha()
 
 
 def _fallback(piece: chess.Piece, size: int) -> pygame.Surface:
