@@ -1,0 +1,4 @@
+# Dependances de la partie vision, en plus de celles du projet (../requirements.txt).
+#     pip install -r vision/requirements.txt
+opencv-python>=4.8
+numpy>=1.24
