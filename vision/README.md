@@ -274,6 +274,58 @@ Sur les fausses photos (`test_vision`), les 18 coups d'essai — captures, prise
 en passant, les deux roques, promotion — sont reconnus tout seuls, y compris
 avec la caméra décalée de 6 pixels.
 
+## Jouer contre un robot
+
+Dans l'accueil, choisis qui joue les **Blancs** et les **Noirs** : toi, ou un
+robot (le bouton `<->` inverse les couleurs). En ligne de commande :
+
+```powershell
+python -m vision.suivre --source 1 --noirs tt1s                # toi aux Blancs
+python -m vision.suivre --source 1 --blancs pos4 --noirs qs3   # robot contre robot
+```
+
+Quand c'est son tour, le robot réfléchit (le bandeau devient violet), puis une
+**flèche violette** montre son coup, sur la caméra et sur le plateau, avec la
+phrase à suivre : « le cavalier de g1 en f3 ». C'est toi qui le joues pour lui.
+Contre un robot, la photo se prend **avec Espace**, une fois ta main retirée
+(en automatique, une main posée une seconde sur le plateau passait pour un
+coup). La caméra vérifie : toutes les cases de son coup doivent avoir changé,
+et un autre coup net est refusé. Si elle ne le voit pas alors qu'il est joué :
+`Entrée`. La croix de la fenêtre termine la partie, et la partie est
+enregistrée à chaque coup.
+
+**L'écran de jeu.** Sous les plateaux, une barre de couleur dit ce qu'il
+faut faire maintenant : vert, à toi ; violet, au robot ; orange, un coup à
+choisir ou un échec ; rouge, le plateau ne colle pas, ou la partie est finie
+(mat, pat… aussi écrit en grand sur le plateau). À droite, le dernier coup
+est surligné en jaune et le roi en échec en rouge. Quand la détection hésite,
+chaque coup possible a sa couleur et une pastille numérotée : tape le numéro.
+
+**Une fausse alerte** (une tour bleue au sommet clair, vue comme une pièce
+blanche) : `I` l'ignore, tant que la pièce reste sur sa case. Le coup, lui,
+était bien compris : pas besoin de corriger la position.
+
+**Reprendre une partie** : dans l'accueil, choisis-la dans la liste, puis
+`Reprendre la partie` et le demi-coup d'où repartir (la fin par défaut).
+L'écran de vérification montre la position attendue : range le plateau
+comme elle, ou ajuste-la avec `E`. Les joueurs sont ceux choisis dans
+« Nouvelle partie » ; si c'est au robot, il joue en premier. Pas de pendule pour l'instant : chaque robot prend son temps.
+
+Le registre `engine.ENGINES` compte 21 moteurs, utiles pour mesurer, trop
+pour choisir. `robots.py` en garde une **échelle**, un par étape de la série,
+sans les doublons de budget ni les moteurs à pendule :
+
+| Robot | |
+|---|---|
+| `random` Random v0 | joue au hasard |
+| `greedy` Glouton v1 | prend tout ce qui traîne |
+| `minimax3` Minimax v2 · P3 | anticipe 3 demi-coups (lent) |
+| `ab4` Alphabêta v3 · P4 | anticipe 4 demi-coups |
+| `pos4` Positionnel v4 · P4 | regarde aussi où sont les pièces |
+| `qs3` Quiescence v5 · P3 | ne s'arrête plus au milieu d'un échange |
+| `tt1s`, `tt3s` Transposition v6 | le meilleur de la série, 1 ou 3 s par coup |
+| `sf1400`, `sf1700`, `sf2000` | Stockfish bridé, s'il est installé |
+
 ## Les fichiers
 
 ```
@@ -286,7 +338,8 @@ vision/
 ├── detection.py      # étape 2 : quel coup légal l'explique (aucune image ici)
 ├── verification.py   # étape 2 : le plateau colle-t-il à la position ? et sa correction
 ├── calibrer.py       # étape 1 : le script de calibration
-├── suivre.py         # étape 2 : suivre une partie, enregistrer les photos
+├── suivre.py         # étape 2 : suivre une partie, enregistrer les photos, jouer contre un robot
+├── robots.py         # les robots qu'on peut affronter : une échelle tirée de ENGINES
 ├── evaluer.py        # étape 2 : le taux de coups reconnus sur une partie enregistrée
 ├── fausse_photo.py   # de fausses photos de webcam, dont on connaît la vérité
 └── test_vision.py    # les vérifications, sans webcam ni fenêtre

@@ -26,6 +26,10 @@
     {
       "nom": "Vérifications",
       "commande": "python tools/smoke_test.py"
+    },
+    {
+      "nom": "Vision (vrai plateau)",
+      "commande": ".venv/Scripts/python.exe -m vision.accueil"
     }
   ]
 }

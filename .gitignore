@@ -20,3 +20,6 @@ stockfish/
 # Etape 10 : si lichess-bot est clone dans le projet, il reste hors depot --
 # son config.yml contient le jeton Lichess.
 lichess-bot/
+
+# Reglages personnels de Claude Code (le lancement de vision.accueil a chaque session)
+.claude/settings.local.json

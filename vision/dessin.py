@@ -23,7 +23,13 @@ COIN = (255, 0, 255)            # magenta
 POLICE = cv2.FONT_HERSHEY_SIMPLEX
 
 
+#: Ce que NFKD ne sait pas ramener a de l'ASCII (le point median des noms de moteurs).
+REMPLACEMENTS = {"\u00b7": "-", "\u2014": "-", "\u2013": "-", "\u2019": "'", "\u2026": "..."}
+
+
 def sans_accents(texte: str) -> str:
+    for avant, apres in REMPLACEMENTS.items():
+        texte = texte.replace(avant, apres)
     decompose = unicodedata.normalize("NFKD", texte)
     return "".join(c for c in decompose if not unicodedata.combining(c))
 

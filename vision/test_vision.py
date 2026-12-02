@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import time
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
@@ -397,15 +398,18 @@ class _FausseFenetre:
         self.calib = None
 
     def __enter__(self):
-        self.anciens = (cv2.imshow, cv2.waitKey, cv2.setMouseCallback, cv2.destroyAllWindows)
+        self.anciens = (cv2.imshow, cv2.waitKey, cv2.setMouseCallback, cv2.destroyAllWindows,
+                        cv2.getWindowProperty)
         cv2.imshow = lambda *a: None
+        cv2.getWindowProperty = lambda *a: 1.0
         cv2.destroyAllWindows = lambda *a: None
         cv2.setMouseCallback = lambda _f, rappel, *a: setattr(self, "rappel", rappel)
         cv2.waitKey = self.touche
         return self
 
     def __exit__(self, *exc):
-        cv2.imshow, cv2.waitKey, cv2.setMouseCallback, cv2.destroyAllWindows = self.anciens
+        (cv2.imshow, cv2.waitKey, cv2.setMouseCallback, cv2.destroyAllWindows,
+         cv2.getWindowProperty) = self.anciens
 
     def touche(self, _delai=0):
         if not self.actions:
@@ -419,10 +423,13 @@ class _FausseFenetre:
             c = COTE_PANNEAU / 8
             self.rappel(cv2.EVENT_LBUTTONDOWN, int(COTE_PANNEAU + (col + 0.5) * c), int((lig + 0.5) * c), 0, None)
             return 255
+        if isinstance(action, float):           # une pause : le robot reflechit dans son fil
+            time.sleep(action)
+            return 255
         return action
 
 
-def _jouer_suivre(dossier, nom, positions, actions, graine=12):
+def _jouer_suivre(dossier, nom, positions, actions, graine=12, options=()):
     """Lance suivre sur des photos de `positions`, avec des actions jouees d'avance."""
     import contextlib
     import io
@@ -439,7 +446,7 @@ def _jouer_suivre(dossier, nom, positions, actions, graine=12):
     with _FausseFenetre(actions) as fenetre, contextlib.redirect_stdout(sortie):
         fenetre.calib = calib
         code = suivre_main(["--source", photos_dir, "--calibration", os.path.join(dossier, nom, "calibration.json"),
-                            "--enregistrer", os.path.join(dossier, nom, "partie")])
+                            "--enregistrer", os.path.join(dossier, nom, "partie")] + list(options))
     return code, sortie.getvalue(), os.path.join(dossier, nom, "partie")
 
 
@@ -491,6 +498,155 @@ def test_suivre(dossier):
           "correction en cours de partie : 1. e4 garde, la suite (1... e5) dans suite1")
 
 
+def test_robots(dossier):
+    from engine.base import Engine
+    from . import robots as rb
+    from .suivre import decrire
+    print("Les robots, sur le vrai plateau")
+
+    cles = [cle for cle, _, _ in rb.robots()]
+    check(cles[:8] == ["random", "greedy", "minimax3", "ab4", "pos4", "qs3", "tt1s", "tt3s"]
+          and not any("pendule" in c or c.endswith("k") for c in cles),
+          "une echelle de niveaux, sans doublons de budget ni pendule (%d robots)" % len(cles))
+
+    b = chess.Board("r3k2r/1P6/8/3pP3/8/8/8/R3K2R w KQkq d6 0 1")
+    check(decrire(b, chess.Move.from_uci("e1g1")).startswith("petit roque : le roi de e1 en g1, la tour de h1 en f1")
+          and "retire le pion de d5" in decrire(b, chess.Move.from_uci("e5d6"))
+          and decrire(b, chess.Move.from_uci("b7a8q")) == "le pion de b7 en a8, en prenant la tour, promu en dame",
+          "le coup du robot en clair : roque, prise en passant, promotion")
+
+    from .suivre import statut_partie, _replier
+    mat = chess.Board()
+    for u in ("f2f3", "e7e5", "g2g4", "d8h4"):
+        mat.push_uci(u)
+    phrase, _ = statut_partie(mat)
+    echec = chess.Board("6k1/8/8/8/8/8/8/3K2q1 w - - 0 1")
+    check(phrase.startswith("ECHEC ET MAT : LES NOIRS GAGNENT") and "ECHEC au roi blanc" in statut_partie(echec)[0],
+          "barre d'etat : le mat et l'echec sont annonces en clair")
+    longue = _replier(["mot " * 120], 600)
+    check(len(longue) > 1 and all(cv2.getTextSize(l, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 1)[0][0] <= 600 for l in longue),
+          "une ligne trop longue est repliee, rien ne sort de la fenetre")
+
+    class Robot(Engine):
+        name = "Robot test"
+
+        def __init__(self, coups):
+            self.coups = list(coups)
+
+        def choose_move(self, board, report=None):
+            return chess.Move.from_uci(self.coups.pop(0))
+
+    def apres(*ucis):
+        b = chess.Board()
+        for u in ucis:
+            b.push_uci(u)
+        return b
+
+    ENTREE = 13
+    creer = rb.creer
+    try:
+        # 1. Toi aux Blancs, le robot aux Noirs. Il demande ...e5 ; on joue
+        #    d'abord ...d5 : refuse. Puis ...e5 : accepte.
+        rb.creer = lambda cle, seed=None: None if cle == rb.HUMAIN else Robot(["e7e5"])
+        code, texte, partie = _jouer_suivre(
+            dossier, "robot_noir", [chess.Board(), apres("e2e4"), apres("e2e4", "d7d5"), apres("e2e4", "e7e5")],
+            [ENTREE, " ", 0.3, 255, " ", " "], options=["--noirs", "random"])
+        pgn = open(os.path.join(partie, "partie.pgn"), encoding="utf-8").read()
+        check(code == 0 and "1. e4 e5" in pgn and '[Black "Robot test"]' in pgn and '[White "Humain"]' in pgn,
+              "contre un robot : son coup e5 joue pour lui, les joueurs dans le PGN")
+        check("mais Robot test a demande e5" in texte, "un autre coup que celui du robot est refuse")
+
+        # 2. Robot contre robot : on deplace les pieces pour les deux.
+        scripts = [Robot(["e2e4", "g1f3"]), Robot(["e7e5"])]
+        rb.creer = lambda cle, seed=None: scripts.pop(0)
+        code, texte, partie = _jouer_suivre(
+            dossier, "robots", [chess.Board(), apres("e2e4"), apres("e2e4", "e7e5"), apres("e2e4", "e7e5", "g1f3")],
+            [ENTREE, 0.3, 255, " ", 0.3, 255, " ", 0.3, 255, " "], options=["--blancs", "random", "--noirs", "random"])
+        pgn = open(os.path.join(partie, "partie.pgn"), encoding="utf-8").read()
+        check(code == 0 and "1. e4 e5 2. Nf3" in pgn, "robot contre robot : 1. e4 e5 2. Nf3")
+
+        # 3. Entree : la camera ne voit rien, mais le coup est joue.
+        rb.creer = lambda cle, seed=None: None if cle == rb.HUMAIN else Robot(["e2e4"])
+        code, texte, partie = _jouer_suivre(
+            dossier, "robot_entree", [chess.Board()], [ENTREE, 0.3, 255, ENTREE],
+            options=["--blancs", "random"])
+        pgn = open(os.path.join(partie, "partie.pgn"), encoding="utf-8").read()
+        check(code == 0 and "1. e4" in pgn and "(Entree)" in texte, "Entree : le coup du robot est pris tel quel")
+    finally:
+        rb.creer = creer
+
+
+def test_accueil(dossier):
+    from . import accueil
+    print("L'accueil (sans webcam)")
+    vide = os.path.join(dossier, "accueil_vide")
+    os.makedirs(os.path.join(vide, "essai2"))
+    os.makedirs(os.path.join(vide, "essai10"))
+    os.makedirs(os.path.join(vide, "autre"))
+    check(accueil.prochain_dossier(vide) == "essai11" and accueil.prochain_dossier(dossier) == "essai1",
+          "prochain dossier : essai11 apres essai10 (pas essai3), essai1 s'il n'y a rien")
+
+    # La partie corrigee en cours de route, enregistree par test_suivre.
+    parent = os.path.join(dossier, "en_cours")
+    parties = accueil.lister_parties(parent)
+    noms = [p.nom for p in parties]
+    check(noms == ["partie", "partie/suite1"] and [p.coups for p in parties] == [1, 1]
+          and [p.photos for p in parties] == [2, 2],
+          "parties listees avec leur suite : %s" % noms)
+    bilan = accueil.evaluer_dossier(parties[0].chemin)
+    relu = accueil.lister_parties(parent)[0]
+    check(bilan["total"] == 1 and relu.bilan is not None and relu.taux == 100.0,
+          "evaluation gardee dans bilan.json et relue (%.0f %%)" % (relu.taux or 0))
+    s = accueil.stats_apprentissage(parties)
+    check(s["photos"] == 4 and s["cases"] == 256 and s["pieces"][chess.KING] == 8
+          and s["pieces"][chess.QUEEN] == 8 and s["vides"] == 4 * 32,
+          "apprentissage : 4 photos, 256 cases, 8 rois vus")
+
+    calib = os.path.join(dossier, "accueil_calib.json")
+    check(accueil.etat_calibration(calib, 0)[0] == "absente", "pas de calibration : on le dit")
+    Calibration([(10, 10), (810, 10), (810, 810), (10, 810)], (1000, 900), source="webcam:1").sauver(calib)
+    check(accueil.etat_calibration(calib, 1)[0] == "ok" and accueil.etat_calibration(calib, 0)[0] == "attention",
+          "calibration faite avec une autre webcam : voyant orange")
+
+    cmd = accueil.commande_suivre(1, "x/essai3", "clavier", "demander", False, "1280x720")
+    check(cmd[1:] == ["-m", "vision.suivre", "--source", "1", "--declencheur", "clavier",
+                      "--promotion", "demander", "--enregistrer", "x/essai3", "--sans-verification",
+                      "--resolution", "1280x720"],
+          "les options cochees deviennent la bonne commande")
+    cmd = accueil.commande_suivre(0, None, "auto", "dame", True, "", "humain", "tt1s")
+    check(cmd[-2:] == ["--noirs", "tt1s"] and "--blancs" not in cmd, "contre un robot : --noirs tt1s")
+    fen = parties[0].positions[1].fen()
+    cmd = accueil.commande_suivre(0, None, "auto", "dame", True, "", "tt1s", "humain", fen)
+    check(cmd[-4:] == ["--blancs", "tt1s", "--fen", fen], "reprendre : la position choisie part en --fen")
+
+    verrou = accueil.prendre_verrou()
+    if verrou is None:
+        # Un accueil est deja ouvert (lance avec la session) : il tient le verrou.
+        check(accueil.prendre_verrou() is None, "une seule fenetre d'accueil a la fois (une est ouverte)")
+    else:
+        check(accueil.prendre_verrou() is None, "une seule fenetre d'accueil a la fois")
+        verrou.close()
+
+    try:
+        import tkinter as tk
+        racine = tk.Tk()
+    except Exception as erreur:            # pas d'ecran : on n'essaie pas la fenetre
+        print("  (fenetre non testee : %s)" % erreur)
+        return
+    try:
+        fenetre = accueil.Accueil(racine)
+        racine.update()
+        check(bool(fenetre.dossier.get().startswith("essai")) and fenetre.tableau is not None,
+              "la fenetre se construit (dossier propose : %s)" % fenetre.dossier.get())
+        fenetre.joueurs["blancs"].set("Random v0")
+        fenetre.joueurs["noirs"].set("Humain")
+        fenetre._inverser()
+        check(fenetre._cle("blancs") == "humain" and fenetre._cle("noirs") == "random",
+              "choix des joueurs : Humain contre Random v0, puis couleurs inversees")
+    finally:
+        racine.destroy()
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="vision_tests_") as dossier:
         test_geometrie()
@@ -503,6 +659,8 @@ def main() -> int:
         test_evaluer(dossier)
         test_verification()
         test_suivre(dossier)
+        test_robots(dossier)
+        test_accueil(dossier)
     if ECHECS:
         print("\n%d echec(s) :" % len(ECHECS))
         for e in ECHECS:
